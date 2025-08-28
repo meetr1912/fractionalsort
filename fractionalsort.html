@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fractional Precision Sort Order Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom class for the element being dragged */
+        .dragging {
+            opacity: 0.5;
+            background-color: #e0e7ff; /* Indigo-100 */
+        }
+        /* A placeholder style for where the item will be dropped */
+        .drag-over-placeholder {
+            height: 50px;
+            background-color: #f0f9ff; /* Sky-50 */
+            border: 2px dashed #38bdf8; /* Sky-400 */
+            border-radius: 0.5rem;
+            margin: 0.5rem 0;
+        }
+        /* Animation for highlighted items */
+        .highlight {
+            transition: all 0.3s ease-in-out;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0.2; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-4xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Fractional Precision Sort Order</h1>
+            <p class="mt-2 text-lg text-gray-600">Drag and drop items to see their sort order value change.</p>
+            <p class="mt-1 text-sm text-gray-500">Notice how only the moved item's sort order is updated, using the fractional space between its neighbors.</p>
+        </header>
+
+        <main class="bg-white p-4 sm:p-6 rounded-xl shadow-lg">
+            <!-- The list where sortable items will be rendered -->
+            <ul id="sortable-list" class="space-y-2">
+                <!-- Items will be dynamically inserted here -->
+            </ul>
+        </main>
+
+        <footer class="text-center mt-8 text-sm text-gray-400">
+            <p>Each time an item is moved, it gets a new highlight color to show the history of changes.</p>
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- STATE MANAGEMENT ---
+            const listContainer = document.getElementById('sortable-list');
+            let items = [];
+            let draggedItem = null;
+            let placeholder = null;
+            
+            // Colors for highlighting changes. It will cycle through these.
+            const highlightColors = [
+                'bg-blue-100', 'border-blue-400',
+                'bg-green-100', 'border-green-400',
+                'bg-yellow-100', 'border-yellow-400',
+                'bg-purple-100', 'border-purple-400',
+                'bg-pink-100', 'border-pink-400',
+                'bg-indigo-100', 'border-indigo-400',
+            ];
+            let colorIndex = 0;
+
+            // --- INITIALIZATION ---
+            function initializeItems() {
+                // Generate 50 initial items with integer sort orders
+                for (let i = 1; i <= 50; i++) {
+                    items.push({
+                        id: `item-${i}`,
+                        name: `Sortable Item ${i}`,
+                        sortOrder: i * 1.0, // Initialize as a double
+                        highlightClasses: []
+                    });
+                }
+                renderList();
+            }
+
+            // --- RENDERING LOGIC ---
+            function renderList() {
+                // Sort items array based on sortOrder before rendering
+                items.sort((a, b) => a.sortOrder - b.sortOrder);
+
+                listContainer.innerHTML = ''; // Clear the list before re-rendering
+
+                items.forEach(item => {
+                    const li = document.createElement('li');
+                    li.dataset.id = item.id;
+                    li.draggable = true;
+                    
+                    // Base classes for styling
+                    let classList = 'flex items-center justify-between p-3 border rounded-lg shadow-sm cursor-grab transition-shadow duration-200 ease-in-out hover:shadow-md'.split(' ');
+                    
+                    // Add any highlight classes the item has accumulated
+                    if (item.highlightClasses.length > 0) {
+                        classList.push(...item.highlightClasses, 'highlight');
+                    } else {
+                        classList.push('bg-white', 'border-gray-200');
+                    }
+
+                    li.className = classList.join(' ');
+
+                    li.innerHTML = `
+                        <span class="font-semibold text-gray-700">${item.name}</span>
+                        <span class="text-sm font-mono bg-gray-100 text-gray-600 px-2 py-1 rounded-md">${item.sortOrder.toFixed(8)}</span>
+                    `;
+                    listContainer.appendChild(li);
+                });
+
+                // Re-attach event listeners after every render
+                addEventListeners();
+            }
+
+            // --- EVENT HANDLING ---
+            function addEventListeners() {
+                const listItems = listContainer.querySelectorAll('li');
+                listItems.forEach(item => {
+                    item.addEventListener('dragstart', handleDragStart);
+                    item.addEventListener('dragend', handleDragEnd);
+                    item.addEventListener('dragenter', handleDragEnter);
+                });
+                // These are on the container to handle dropping in empty space
+                listContainer.addEventListener('dragover', handleDragOver);
+                listContainer.addEventListener('dragleave', handleDragLeave);
+                listContainer.addEventListener('drop', handleDrop);
+            }
+
+            function handleDragStart(e) {
+                draggedItem = e.target;
+                // Add a visual cue to the item being dragged
+                setTimeout(() => {
+                    draggedItem.classList.add('dragging');
+                }, 0);
+            }
+
+            function handleDragEnd() {
+                // Clean up styles and placeholders
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+                if (placeholder) {
+                    placeholder.remove();
+                    placeholder = null;
+                }
+            }
+            
+            function handleDragOver(e) {
+                e.preventDefault(); // Necessary to allow dropping
+            }
+
+            function handleDragEnter(e) {
+                e.preventDefault();
+                if (e.target.tagName === 'LI' && e.target !== draggedItem && e.target !== placeholder) {
+                    // Insert placeholder before the element we are dragging over
+                    if (placeholder) placeholder.remove();
+                    placeholder = createPlaceholder();
+                    listContainer.insertBefore(placeholder, e.target);
+                }
+            }
+
+            function handleDragLeave(e) {
+                // This can be tricky. We don't want to remove the placeholder if we're just moving between child elements.
+                // A simpler approach is to manage the placeholder primarily in dragenter and drop.
+            }
+
+            function handleDrop(e) {
+                e.preventDefault();
+                if (!draggedItem || !placeholder) return;
+
+                const draggedId = draggedItem.dataset.id;
+                const itemToMove = items.find(i => i.id === draggedId);
+                
+                // Find the elements before and after the placeholder
+                const prevElement = placeholder.previousElementSibling;
+                const nextElement = placeholder.nextElementSibling;
+                
+                const prevId = prevElement ? prevElement.dataset.id : null;
+                const nextId = nextElement ? nextElement.dataset.id : null;
+
+                const prevItem = items.find(i => i.id === prevId);
+                const nextItem = items.find(i => i.id === nextId);
+
+                // --- THE CORE LOGIC: CALCULATING NEW SORT ORDER ---
+                let newSortOrder;
+                const sortOrderBefore = prevItem ? prevItem.sortOrder : 0; // If it's the first item, start from 0
+                const sortOrderAfter = nextItem ? nextItem.sortOrder : sortOrderBefore + 2.0; // If it's the last, add a buffer
+
+                newSortOrder = (sortOrderBefore + sortOrderAfter) / 2.0;
+                
+                // Update the item's data
+                itemToMove.sortOrder = newSortOrder;
+
+                // Update highlighting
+                // Remove previous highlights from all items for clarity
+                items.forEach(i => i.highlightClasses = []); 
+                
+                // Add new highlight color to the moved item
+                const newHighlightBg = highlightColors[colorIndex % highlightColors.length];
+                const newHighlightBorder = highlightColors[(colorIndex % highlightColors.length) + 1];
+                itemToMove.highlightClasses = [newHighlightBg, newHighlightBorder];
+                
+                // Cycle to the next color for the next move
+                colorIndex = (colorIndex + 2) % highlightColors.length;
+
+                // Re-render the entire list with the new order and highlights
+                renderList();
+            }
+            
+            function createPlaceholder() {
+                const p = document.createElement('div');
+                p.className = 'drag-over-placeholder';
+                return p;
+            }
+
+            // --- START THE APP ---
+            initializeItems();
+        });
+    </script>
+
+</body>
+</html>
